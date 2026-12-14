@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Git Export Output</title>
+  <style>
+    [data-tabs] {
+      display: flex;
+      gap: 0.25rem;
+      margin: 0;
+      padding: 0 0.5rem;
+      list-style: none;
+      border-bottom: 1px solid #aaa;
+    }
+
+    [data-tabs] a {
+      display: block;
+      padding: 0.5rem 1rem;
+      border: 1px solid transparent;
+      border-radius: 0.3rem 0.3rem 0 0;
+      color: #333;
+      text-decoration: none;
+    }
+
+    [data-tabs] a:hover {
+      background: #f0f0f0;
+    }
+
+    [data-tabs] a[aria-selected="true"] {
+      margin-bottom: -1px;
+      border-color: #aaa #aaa white;
+      background: white;
+      font-weight: bold;
+    }
+
+    [role="tabpanel"] {
+      padding: 0.5rem;
+    }
+  </style>
+</head>
+<body>
+  <h1>Git Export Output</h1>
+
+  <ul data-tabs>
+    <li><a href="#summary" data-tabby-default>Summary</a></li>
+    <li><a href="#commits">Commit</a></li>
+  </ul>
+
+  <section id="summary">
+    <h2>Summary</h2>
+  </section>
+  <section id="commits">
+    <h2>Commit</h2>
+  </section>
+
+  <script src="tabulator.min-6.7.1.js"></script>
+  <script src="tabby.polyfills.min-12.0.3.js"></script>
+  <script src="mermaid.min-12.4.1.js"></script>
+  <script src="echarts.min-6.1.0.js"></script>
+  <script src="driver.js.iife-1.14.0.js"></script>
+  <script>
+    new Tabby('[data-tabs]');
+  </script>
+</body>
+</html>
