@@ -1,4 +1,5 @@
 #!/usr/bin/env dotnet
+#:include NamePerCountArray.cs
 #:include GitSpecific\GitBranch.cs
 #:include GitSpecific\GitOriginUrl.cs
 #:include GitSpecific\GitHead.cs
@@ -30,7 +31,8 @@ if (args.Length != 1 || !Directory.Exists(args[0]))
 }
 
 var folder = Path.GetFullPath(args[0]);
-var output = Path.Combine(Path.GetDirectoryName(SourcePath())!, "output");
+var toolsDirectory = Path.GetDirectoryName(SourcePath())!;
+var output = Path.Combine(toolsDirectory, "output");
 Directory.CreateDirectory(output);
 var failures = 0;
 
@@ -57,6 +59,99 @@ await SaveAsync("git-commit-velocity.json", velocity, GitCommitVelocityJsonConte
 var firefighting = await GitFirefightingCommand.RunAsync(folder);
 await SaveAsync("git-firefighting.json", firefighting, GitFirefightingJsonContext.Default.GitFirefighting, firefighting.ExitCode);
 
+var churnHotspots = NamePerCountArray.FromData(
+    churn.Files, item => item.FilePath, item => (long)item.ChangeCount, true);
+var busFactorCounts = NamePerCountArray.FromData(
+    busFactor.Contributors, item => item.ContributorName, item => (long)item.CommitCount, true);
+var bugHotspots = NamePerCountArray.FromData(
+    bugs.Files, item => item.FilePath, item => (long)item.BugCommitCount, true);
+var yearlyFirefighting = firefighting.FirefightingCommits
+    .GroupBy(item => item.CommitDate.Year)
+    .OrderByDescending(group => group.Key)
+    .Select(group => new { Year = group.Key, CommitCount = group.Count() });
+var firefightingByYear = NamePerCountArray.FromData(
+    yearlyFirefighting, item => item.Year.ToString(), item => (long)item.CommitCount, true);
+
+var hasMoreThanOneYear = velocity.MonthlyCommitCounts
+    .Select(item => item.Year)
+    .Distinct()
+    .Count() > 1;
+NamePerCountArray commitVelocity;
+if (hasMoreThanOneYear)
+{
+    var yearlyCounts = velocity.MonthlyCommitCounts
+        .GroupBy(item => item.Year)
+        .OrderByDescending(group => group.Key)
+        .Select(group => new { Year = group.Key, CommitCount = group.Sum(item => item.CommitCount) });
+    commitVelocity = NamePerCountArray.FromData(
+        yearlyCounts, item => $"Year {item.Year}:", item => (long)item.CommitCount, true);
+}
+else
+{
+    commitVelocity = NamePerCountArray.FromData(
+        velocity.MonthlyCommitCounts,
+        item => $"{item.Year:D4}-{item.Month:D2}",
+        item => (long)item.CommitCount,
+        true);
+}
+
+var currentYear = DateTime.Now.Year;
+var topFilesByYear = Enumerable.Range(0, 3)
+    .Select(yearOffset =>
+    {
+        var year = currentYear - yearOffset;
+        var topFiles = commitHistory.Commits
+            .Where(commit => commit.CommitDate.Year == year)
+            .SelectMany(commit => commit.Files)
+            .GroupBy(FilePathForFrequency, StringComparer.Ordinal)
+            .Select(group => new { FilePath = group.Key, CommitCount = group.Count() })
+            .OrderByDescending(item => item.CommitCount)
+            .ThenBy(item => item.FilePath, StringComparer.Ordinal)
+            .Take(5)
+            .ToArray();
+        return new
+        {
+            Year = year,
+            Files = NamePerCountArray.FromData(
+                topFiles, item => item.FilePath, item => (long)item.CommitCount, true)
+        };
+    })
+    .ToArray();
+
+var reportData = new
+{
+    BranchName = branch.BranchName,
+    OriginUrl = origin.OriginUrl,
+    RelativePrefix = prefix.RelativePrefix,
+    CommitVelocityByYear = hasMoreThanOneYear,
+    TopFilesByYear = topFilesByYear,
+    ChurnHotspots = churnHotspots,
+    BusFactor = busFactorCounts,
+    BugHotspots = bugHotspots,
+    FirefightingByYear = firefightingByYear,
+    CommitVelocity = commitVelocity
+};
+var indexTemplatePath = Path.Combine(toolsDirectory, "index.template.html");
+var indexTemplate = await File.ReadAllTextAsync(indexTemplatePath);
+const string reportDataPlaceholder = "__REPORT_DATA__";
+if (!indexTemplate.Contains(reportDataPlaceholder, StringComparison.Ordinal))
+{
+    throw new InvalidOperationException($"The HTML template is missing {reportDataPlaceholder}.");
+}
+
+var indexHtml = indexTemplate.Replace(
+    reportDataPlaceholder,
+    JsonSerializer.Serialize(reportData),
+    StringComparison.Ordinal);
+await File.WriteAllTextAsync(
+    Path.Combine(output, "index.html"),
+    indexHtml,
+    new UTF8Encoding(false));
+
+var tabulatorCssSource = Path.GetFullPath(Path.Combine(
+    toolsDirectory, "..", "src", "NetPackageAnalyzer", "NPA.Resources", "tabulator.min.css"));
+File.Copy(tabulatorCssSource, Path.Combine(output, "tabulator.min.css"), true);
+
 Console.WriteLine($"Results written to {output}");
 return failures == 0 ? 0 : 1;
 
@@ -72,3 +167,14 @@ async Task SaveAsync<T>(string name, T value, JsonTypeInfo<T> typeInfo, int exit
 }
 
 static string SourcePath([CallerFilePath] string path = "") => path;
+
+static string FilePathForFrequency(GitFileChange file)
+{
+    var separator = file.FilePath.LastIndexOf('\t');
+    if ((file.Status.StartsWith('R') || file.Status.StartsWith('C')) && separator >= 0)
+    {
+        return file.FilePath[(separator + 1)..];
+    }
+
+    return file.FilePath;
+}
