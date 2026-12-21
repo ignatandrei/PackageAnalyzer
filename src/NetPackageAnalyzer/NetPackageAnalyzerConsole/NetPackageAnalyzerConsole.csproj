@@ -12,7 +12,7 @@
 	</PropertyGroup>
 	<ItemGroup>
 		<None Include="..\..\..\README.md" Link="README.md" Pack="true" PackagePath="\" />		
-		<PackageReference Include="Microsoft.SourceLink.GitHub" Version="8.0.0" PrivateAssets="All" />
+		<PackageReference Include="Microsoft.SourceLink.GitHub" Version="11.0.101" PrivateAssets="All" />
 		<None Include="..\..\..\docs\ico.png" Pack="true" PackagePath="\" />
 		<PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
 		<!--<PackageReference Include="RSCG_InterceptMethod" Version="8.2024.2318.289" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />-->

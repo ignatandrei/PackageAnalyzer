@@ -121,8 +121,6 @@
   <script src="echarts.min-6.1.0.js"></script>
   <script id="report-data" type="application/json">__REPORT_DATA__</script>
   <script>
-    new Tabby('[data-tabs]');
-
     const report = JSON.parse(document.getElementById("report-data").textContent);
     const prefix = report.RelativePrefix === "" ? "(repository root)" : (report.RelativePrefix ?? "Unavailable");
     document.getElementById("repository-heading").textContent =
@@ -150,9 +148,14 @@
       });
     }
 
-    createTable("churn-hotspots", report.ChurnHotspots);
-    createTable("bus-factor", report.BusFactor);
-    createTable("bug-hotspots", report.BugHotspots);
+    const summaryTables = [
+      createTable("churn-hotspots", report.ChurnHotspots),
+      createTable("bus-factor", report.BusFactor),
+      createTable("bug-hotspots", report.BugHotspots)
+    ];
+    document.querySelector('a[href="#summary"]').addEventListener("tabby", () => {
+      requestAnimationFrame(() => summaryTables.forEach(table => table.redraw(true)));
+    });
 
     let firefightingChart;
     const firefightingTab = document.querySelector('a[href="#firefighting"]');
@@ -187,13 +190,10 @@
       });
     }
     firefightingTab.addEventListener("tabby", showFirefightingChart);
-    if (firefightingTab.getAttribute("aria-selected") === "true") {
-      showFirefightingChart();
-    }
 
     let commitVelocityTable;
     let commitVelocityChart;
-    document.querySelector('a[href="#commit-velocity"]').addEventListener("click", () => {
+    document.querySelector('a[href="#commit-velocity"]').addEventListener("tabby", () => {
       requestAnimationFrame(() => {
         if (commitVelocityTable) {
           commitVelocityTable.redraw(true);
@@ -230,7 +230,7 @@
 
     const yearlyFileCharts = [];
     let yearlyChartsRendered = false;
-    document.querySelector('a[href="#top-files-by-year"]').addEventListener("click", () => {
+    document.querySelector('a[href="#top-files-by-year"]').addEventListener("tabby", () => {
       requestAnimationFrame(() => {
         if (yearlyChartsRendered) {
           yearlyFileCharts.forEach(chart => chart.resize());
@@ -321,7 +321,7 @@
 
     const yearlyCommitCharts = [];
     let yearlyCommitChartsRendered = false;
-    document.querySelector('a[href="#top-commits-by-year"]').addEventListener("click", () => {
+    document.querySelector('a[href="#top-commits-by-year"]').addEventListener("tabby", () => {
       requestAnimationFrame(() => {
         if (yearlyCommitChartsRendered) {
           yearlyCommitCharts.forEach(chart => chart.resize());
@@ -383,6 +383,24 @@
 
         yearlyCommitChartsRendered = true;
       });
+    });
+
+    const tabList = document.querySelector("[data-tabs]");
+    let navigatingHistory = false;
+    tabList.addEventListener("tabby", event => {
+      if (!navigatingHistory && location.hash !== event.target.hash) {
+        history.pushState(null, "", event.target.hash);
+      }
+    });
+    const tabs = new Tabby("[data-tabs]");
+    window.addEventListener("hashchange", () => {
+      const hash = location.hash || "#summary";
+      const tab = [...tabList.querySelectorAll("a")].find(link => link.hash === hash);
+      if (tab) {
+        navigatingHistory = true;
+        tabs.toggle(tab);
+        navigatingHistory = false;
+      }
     });
 
     window.addEventListener("resize", () => {
