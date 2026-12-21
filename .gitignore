@@ -399,3 +399,5 @@ FodyWeavers.xsd
 
 # andrei
 documentation1
+# Playwright CLI output (may contain credentials)
+.playwright-cli/
