@@ -117,6 +117,23 @@ var topFilesByYear = Enumerable.Range(0, 3)
         };
     })
     .ToArray();
+var topCommitsByYear = commitHistory.Commits
+    .GroupBy(commit => commit.CommitDate.Year)
+    .OrderByDescending(group => group.Key)
+    .Select(group => new
+    {
+        Year = group.Key,
+        Commits = NamePerCountArray.FromData(
+            group
+                .OrderByDescending(commit => commit.Files.Count)
+                .ThenByDescending(commit => commit.CommitDate)
+                .ThenBy(commit => commit.CommitHash, StringComparer.Ordinal)
+                .Take(5),
+            commit => $"{commit.CommitDate:yyyy-MM-dd} {commit.CommitHash[..Math.Min(8, commit.CommitHash.Length)]}",
+            commit => commit.Files.Count,
+            true)
+    })
+    .ToArray();
 
 var reportData = new
 {
@@ -125,6 +142,7 @@ var reportData = new
     RelativePrefix = prefix.RelativePrefix,
     CommitVelocityByYear = hasMoreThanOneYear,
     TopFilesByYear = topFilesByYear,
+    TopCommitsByYear = topCommitsByYear,
     ChurnHotspots = churnHotspots,
     BusFactor = busFactorCounts,
     BugHotspots = bugHotspots,
