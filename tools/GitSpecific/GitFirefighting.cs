@@ -37,7 +37,7 @@ internal static class GitFirefightingCommand
     {
         var processResult = await GitRunner.RunAsync(
             workingDirectory,
-            ["log", "--format=%aI%x09%H%x09%s", "--since=2 years ago"]);
+            ["log", "--format=%aI%x09%H%x09%s", "--since=10 years ago"]);
         var commits = new List<GitFirefightingCommit>();
         var pattern = new Regex(
             @"(?i)\b(fix(ed|es|ing)?|bug(s)?|repair(ed)?|hotfix|patch(ed)?|broken)\b");

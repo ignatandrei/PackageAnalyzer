@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Git Repository Summary</title>
+  <link rel="stylesheet" href="tabulator.min.css">
+  <style>
+    body {
+      margin: 0 auto;
+      max-width: 1200px;
+      padding: 1rem;
+      font: 16px/1.5 system-ui, sans-serif;
+    }
+
+    [data-tabs] {
+      display: flex;
+      gap: 0.25rem;
+      margin: 0;
+      padding: 0 0.5rem;
+      list-style: none;
+      border-bottom: 1px solid #aaa;
+    }
+
+    [data-tabs] a {
+      display: block;
+      padding: 0.5rem 1rem;
+      border: 1px solid transparent;
+      border-radius: 0.3rem 0.3rem 0 0;
+      color: #333;
+      text-decoration: none;
+    }
+
+    [data-tabs] a:hover {
+      background: #f0f0f0;
+    }
+
+    [data-tabs] a[aria-selected="true"] {
+      margin-bottom: -1px;
+      border-color: #aaa #aaa white;
+      background: white;
+      font-weight: bold;
+    }
+
+    [role="tabpanel"] {
+      padding: 0.5rem;
+    }
+
+    .report-grid {
+      margin: 1.5rem 0 2rem;
+    }
+  </style>
+</head>
+<body>
+  <h1 id="repository-heading"></h1>
+
+  <ul data-tabs>
+    <li><a href="#summary" data-tabby-default>Summary</a></li>
+    <li><a href="#top-files-by-year">Top files by year</a></li>
+    <li><a href="#commit-velocity">Commit velocity</a></li>
+    <li><a href="#firefighting">Firefighting</a></li>
+  </ul>
+
+  <section id="summary">
+    <h2>Git summary</h2>
+    <div class="report-grid">
+      <h3>Churn hotspots - files with most commits</h3>
+      <div id="churn-hotspots"></div>
+    </div>
+    <div class="report-grid">
+      <h3>Bus factor - contributors with most commits</h3>
+      <div id="bus-factor"></div>
+    </div>
+    <div class="report-grid">
+      <h3>Bug hotspots</h3>
+      <div id="bug-hotspots"></div>
+    </div>
+  </section>
+
+  <section id="top-files-by-year">
+    <h2>Top 5 files by commits</h2>
+    <div id="top-files-by-year-charts"></div>
+  </section>
+
+  <section id="commit-velocity">
+    <h2>Commit velocity</h2>
+    <div id="commit-velocity-chart" style="height: 360px;"></div>
+    <div id="commit-velocity-table"></div>
+  </section>
+
+  <section id="firefighting">
+    <h2>Firefighting commits by year (last 10 years)</h2>
+    <p>Counts commits whose subjects match fix-related keywords.</p>
+    <div id="firefighting-by-year"></div>
+  </section>
+
+  <script src="tabulator.min-6.7.1.js"></script>
+  <script src="tabby.polyfills.min-12.0.3.js"></script>
+  <script src="echarts.min-6.1.0.js"></script>
+  <script id="report-data" type="application/json">__REPORT_DATA__</script>
+  <script>
+    new Tabby('[data-tabs]');
+
+    const report = JSON.parse(document.getElementById("report-data").textContent);
+    const prefix = report.RelativePrefix === "" ? "(repository root)" : (report.RelativePrefix ?? "Unavailable");
+    document.getElementById("repository-heading").textContent =
+      `Branch: ${report.BranchName ?? "Unavailable"} | Origin: ${report.OriginUrl ?? "Unavailable"} | Prefix: ${prefix}`;
+
+    function createTable(elementId, values, sortByNameDescending = false, height = "420px") {
+      return new Tabulator(`#${elementId}`, {
+        data: values.NamePerCounts ?? [],
+        layout: "fitColumns",
+        height,
+        pagination: true,
+        paginationSize: 20,
+        paginationSizeSelector: [10, 20, 50],
+        placeholder: "No data available",
+        initialSort: sortByNameDescending
+          ? [{ column: "Name", dir: "desc" }]
+          : [
+              { column: "Count", dir: values.Descending ? "desc" : "asc" },
+              { column: "Name", dir: "asc" }
+            ],
+        columns: [
+          { title: "Name", field: "Name", headerFilter: "input", sorter: "string" },
+          { title: "Count", field: "Count", headerFilter: "input", sorter: "number", hozAlign: "right" }
+        ]
+      });
+    }
+
+    createTable("churn-hotspots", report.ChurnHotspots);
+    createTable("bus-factor", report.BusFactor);
+    createTable("bug-hotspots", report.BugHotspots);
+
+    let firefightingChart;
+    const firefightingTab = document.querySelector('a[href="#firefighting"]');
+    function showFirefightingChart() {
+      requestAnimationFrame(() => {
+        if (firefightingChart) {
+          firefightingChart.resize();
+          return;
+        }
+
+        const firefightingItems = report.FirefightingByYear.NamePerCounts ?? [];
+        const firefightingElement = document.getElementById("firefighting-by-year");
+        if (firefightingItems.length === 0) {
+          firefightingElement.textContent = "No firefighting commits found.";
+          return;
+        }
+
+        firefightingElement.style.height = "360px";
+        firefightingChart = echarts.init(firefightingElement);
+        firefightingChart.setOption({
+          tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+          grid: { left: "3%", right: "8%", bottom: "3%", containLabel: true },
+          xAxis: { type: "value", name: "Commits", minInterval: 1 },
+          yAxis: { type: "category", data: firefightingItems.map(item => item.Name), inverse: true },
+          series: [{
+            name: "Firefighting commits",
+            type: "bar",
+            data: firefightingItems.map(item => item.Count),
+            label: { show: true, position: "right" }
+          }]
+        });
+      });
+    }
+    firefightingTab.addEventListener("tabby", showFirefightingChart);
+    if (firefightingTab.getAttribute("aria-selected") === "true") {
+      showFirefightingChart();
+    }
+
+    let commitVelocityTable;
+    let commitVelocityChart;
+    document.querySelector('a[href="#commit-velocity"]').addEventListener("click", () => {
+      requestAnimationFrame(() => {
+        if (commitVelocityTable) {
+          commitVelocityTable.redraw(true);
+        } else {
+          commitVelocityTable = createTable(
+            "commit-velocity-table",
+            report.CommitVelocity,
+            report.CommitVelocityByYear);
+        }
+
+        if (commitVelocityChart) {
+          commitVelocityChart.resize();
+        } else {
+          const velocityItems = report.CommitVelocity.NamePerCounts ?? [];
+          commitVelocityChart = echarts.init(document.getElementById("commit-velocity-chart"));
+          commitVelocityChart.setOption({
+            tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+            grid: { left: "3%", right: "4%", bottom: "3%", containLabel: true },
+            xAxis: { type: "value", name: "Commits" },
+            yAxis: {
+              type: "category",
+              data: velocityItems.map(item => item.Name),
+              inverse: true
+            },
+            series: [{
+              name: "Commits",
+              type: "bar",
+              data: velocityItems.map(item => item.Count)
+            }]
+          });
+        }
+      });
+    });
+
+    const yearlyFileCharts = [];
+    let yearlyChartsRendered = false;
+    document.querySelector('a[href="#top-files-by-year"]').addEventListener("click", () => {
+      requestAnimationFrame(() => {
+        if (yearlyChartsRendered) {
+          yearlyFileCharts.forEach(chart => chart.resize());
+          return;
+        }
+
+        const container = document.getElementById("top-files-by-year-charts");
+        report.TopFilesByYear.forEach(yearData => {
+          const section = document.createElement("div");
+          section.className = "report-grid";
+          const heading = document.createElement("h3");
+          heading.textContent = `Top 5 files in ${yearData.Year}`;
+          const chartElement = document.createElement("div");
+          const files = yearData.Files.NamePerCounts ?? [];
+          section.append(heading, chartElement);
+          container.append(section);
+          if (files.length === 0) {
+            chartElement.textContent = "No commits in this year.";
+            return;
+          }
+
+          chartElement.style.height = "300px";
+          const chart = echarts.init(chartElement);
+          chart.setOption({
+            tooltip: { trigger: "item" },
+            grid: { left: "3%", right: "8%", bottom: "3%", containLabel: true },
+            xAxis: { type: "value", name: "Commits", minInterval: 1 },
+            yAxis: {
+              type: "category",
+              data: files.map(file => file.Name),
+              inverse: true,
+              axisLabel: { width: 240, overflow: "truncate" }
+            },
+            series: [{
+              name: "Commits",
+              type: "bar",
+              data: files.map(file => file.Count),
+              label: { show: true, position: "right" }
+            }]
+          });
+          yearlyFileCharts.push(chart);
+        });
+        yearlyChartsRendered = true;
+      });
+    });
+    window.addEventListener("resize", () => {
+      if (firefightingTab.getAttribute("aria-selected") === "true") {
+        firefightingChart?.resize();
+      }
+      yearlyFileCharts.forEach(chart => chart.resize());
+    });
+  </script>
+</body>
+</html>
