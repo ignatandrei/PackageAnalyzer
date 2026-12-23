@@ -11,7 +11,6 @@
 #:include GitSpecific\GitBugHotspots.cs
 #:include GitSpecific\GitCommitVelocity.cs
 #:include GitSpecific\GitFirefighting.cs
-#:property TargetFramework=net11.0
 #:property PublishAot=false
 #:property OutputType=Exe
 #:property DefineConstants=GIT_EXPORT
