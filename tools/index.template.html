@@ -138,8 +138,8 @@
         initialSort: sortByNameDescending
           ? [{ column: "Name", dir: "desc" }]
           : [
-              { column: "Count", dir: values.Descending ? "desc" : "asc" },
-              { column: "Name", dir: "asc" }
+              { column: "Name", dir: "asc" },
+              { column: "Count", dir: values.Descending ? "desc" : "asc" }
             ],
         columns: [
           { title: "Name", field: "Name", headerFilter: "input", sorter: "string" },
