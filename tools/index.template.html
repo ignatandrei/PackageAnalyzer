@@ -79,10 +79,12 @@
   </section>
 
   <section id="top-files-by-year">
-    <h2>Top 5 files by commits</h2>
+    <h2>Top files by commits</h2>
+    <label for="top-files-count">Files per year (1-10):</label>
+    <input id="top-files-count" type="number" min="1" max="10" step="1" value="5">
     <div class="report-grid">
       <h3>Top files across years</h3>
-      <p>Only each year's top five files are included. A missing bar means the file was not ranked, not that it had no commits. Hover for the full file name and yearly counts.</p>
+      <p>Only each year's selected number of top files are included. A missing bar means the file was not ranked, not that it had no commits. Hover for the full file name and yearly counts.</p>
       <div id="top-files-comparison"></div>
     </div>
     <div id="top-files-by-year-charts"></div>
@@ -230,92 +232,119 @@
 
     const yearlyFileCharts = [];
     let yearlyChartsRendered = false;
+    const topFilesCount = document.getElementById("top-files-count");
+
+    function renderYearlyFileCharts(count) {
+      yearlyFileCharts.forEach(chart => chart.dispose());
+      yearlyFileCharts.length = 0;
+      const comparisonElement = document.getElementById("top-files-comparison");
+      comparisonElement.replaceChildren();
+      const container = document.getElementById("top-files-by-year-charts");
+      container.replaceChildren();
+      const years = report.TopFilesByYear.map(yearData => ({
+        year: String(yearData.Year),
+        files: new Map((yearData.Files.NamePerCounts ?? []).slice(0, count).map(file => [file.Name, file.Count]))
+      }));
+      const fileNames = [...new Set(years.flatMap(year => [...year.files.keys()]))].sort();
+      if (fileNames.length === 0) {
+        comparisonElement.style.height = "";
+        comparisonElement.textContent = "No commits in these years.";
+      } else {
+        comparisonElement.style.height = `${Math.max(360, fileNames.length * 80 + 80)}px`;
+        const comparison = echarts.init(comparisonElement);
+        comparison.setOption({
+          tooltip: {
+            trigger: "axis",
+            axisPointer: { type: "shadow" },
+            renderMode: "richText",
+            formatter: params => {
+              const fileName = params[0].axisValue;
+              return [fileName, ...years.map(year =>
+                `${year.year}: ${year.files.has(fileName) ? year.files.get(fileName) + " commits" : "not ranked"}`
+              )].join("\n");
+            }
+          },
+          legend: { data: years.map(year => year.year) },
+          grid: { left: "3%", right: "8%", top: 50, bottom: "3%", containLabel: true },
+          xAxis: { type: "value", name: "Commits", minInterval: 1 },
+          yAxis: {
+            type: "category",
+            data: fileNames,
+            inverse: true,
+            axisLabel: { width: 280, overflow: "truncate" }
+          },
+          series: years.map(year => ({
+            name: year.year,
+            type: "bar",
+            data: fileNames.map(fileName => year.files.get(fileName) ?? "-"),
+            label: { show: true, position: "right" }
+          }))
+        });
+        yearlyFileCharts.push(comparison);
+      }
+
+      report.TopFilesByYear.forEach(yearData => {
+        const section = document.createElement("div");
+        section.className = "report-grid";
+        const heading = document.createElement("h3");
+        heading.textContent = `Top ${count} files in ${yearData.Year}`;
+        const chartElement = document.createElement("div");
+        const files = (yearData.Files.NamePerCounts ?? []).slice(0, count);
+        section.append(heading, chartElement);
+        container.append(section);
+        if (files.length === 0) {
+          chartElement.textContent = "No commits in this year.";
+          return;
+        }
+
+        chartElement.style.height = `${Math.max(300, files.length * 45 + 60)}px`;
+        const chart = echarts.init(chartElement);
+        chart.setOption({
+          tooltip: { trigger: "item" },
+          grid: { left: "3%", right: "8%", bottom: "3%", containLabel: true },
+          xAxis: { type: "value", name: "Commits", minInterval: 1 },
+          yAxis: {
+            type: "category",
+            data: files.map(file => file.Name),
+            inverse: true,
+            axisLabel: { width: 240, overflow: "truncate" }
+          },
+          series: [{
+            name: "Commits",
+            type: "bar",
+            data: files.map(file => file.Count),
+            label: { show: true, position: "right" }
+          }]
+        });
+        yearlyFileCharts.push(chart);
+      });
+      yearlyChartsRendered = true;
+    }
+
+    function updateTopFilesCount() {
+      const count = Number.isFinite(topFilesCount.valueAsNumber)
+        ? Math.min(10, Math.max(1, Math.trunc(topFilesCount.valueAsNumber)))
+        : 5;
+      topFilesCount.value = count;
+      if (yearlyChartsRendered) {
+        renderYearlyFileCharts(count);
+      }
+    }
+
+    topFilesCount.addEventListener("input", () => {
+      if (Number.isFinite(topFilesCount.valueAsNumber)) {
+        updateTopFilesCount();
+      }
+    });
+    topFilesCount.addEventListener("change", updateTopFilesCount);
+
     document.querySelector('a[href="#top-files-by-year"]').addEventListener("tabby", () => {
       requestAnimationFrame(() => {
         if (yearlyChartsRendered) {
           yearlyFileCharts.forEach(chart => chart.resize());
           return;
         }
-
-        const years = report.TopFilesByYear.map(yearData => ({
-          year: String(yearData.Year),
-          files: new Map((yearData.Files.NamePerCounts ?? []).map(file => [file.Name, file.Count]))
-        }));
-        const fileNames = [...new Set(years.flatMap(year => [...year.files.keys()]))].sort();
-        const comparisonElement = document.getElementById("top-files-comparison");
-        if (fileNames.length === 0) {
-          comparisonElement.textContent = "No commits in these years.";
-        } else {
-          comparisonElement.style.height = `${Math.max(360, fileNames.length * 80 + 80)}px`;
-          const comparison = echarts.init(comparisonElement);
-          comparison.setOption({
-            tooltip: {
-              trigger: "axis",
-              axisPointer: { type: "shadow" },
-              renderMode: "richText",
-              formatter: params => {
-                const fileName = params[0].axisValue;
-                return [fileName, ...years.map(year =>
-                  `${year.year}: ${year.files.has(fileName) ? year.files.get(fileName) + " commits" : "not ranked"}`
-                )].join("\n");
-              }
-            },
-            legend: { data: years.map(year => year.year) },
-            grid: { left: "3%", right: "8%", top: 50, bottom: "3%", containLabel: true },
-            xAxis: { type: "value", name: "Commits", minInterval: 1 },
-            yAxis: {
-              type: "category",
-              data: fileNames,
-              inverse: true,
-              axisLabel: { width: 280, overflow: "truncate" }
-            },
-            series: years.map(year => ({
-              name: year.year,
-              type: "bar",
-              data: fileNames.map(fileName => year.files.get(fileName) ?? "-"),
-              label: { show: true, position: "right" }
-            }))
-          });
-          yearlyFileCharts.push(comparison);
-        }
-
-        const container = document.getElementById("top-files-by-year-charts");
-        report.TopFilesByYear.forEach(yearData => {
-          const section = document.createElement("div");
-          section.className = "report-grid";
-          const heading = document.createElement("h3");
-          heading.textContent = `Top 5 files in ${yearData.Year}`;
-          const chartElement = document.createElement("div");
-          const files = yearData.Files.NamePerCounts ?? [];
-          section.append(heading, chartElement);
-          container.append(section);
-          if (files.length === 0) {
-            chartElement.textContent = "No commits in this year.";
-            return;
-          }
-
-          chartElement.style.height = "300px";
-          const chart = echarts.init(chartElement);
-          chart.setOption({
-            tooltip: { trigger: "item" },
-            grid: { left: "3%", right: "8%", bottom: "3%", containLabel: true },
-            xAxis: { type: "value", name: "Commits", minInterval: 1 },
-            yAxis: {
-              type: "category",
-              data: files.map(file => file.Name),
-              inverse: true,
-              axisLabel: { width: 240, overflow: "truncate" }
-            },
-            series: [{
-              name: "Commits",
-              type: "bar",
-              data: files.map(file => file.Count),
-              label: { show: true, position: "right" }
-            }]
-          });
-          yearlyFileCharts.push(chart);
-        });
-        yearlyChartsRendered = true;
+        renderYearlyFileCharts(Number(topFilesCount.value));
       });
     });
 

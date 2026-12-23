@@ -107,7 +107,7 @@ var topFilesByYear = Enumerable.Range(0, 3)
             .Select(group => new { FilePath = group.Key, CommitCount = group.Count() })
             .OrderByDescending(item => item.CommitCount)
             .ThenBy(item => item.FilePath, StringComparer.Ordinal)
-            .Take(5)
+            .Take(10)
             .ToArray();
         return new
         {
