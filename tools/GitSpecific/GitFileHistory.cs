@@ -1,8 +1,7 @@
 #!/usr/bin/env dotnet
-#:include GitRunner.cs
+#:include GitRunner.net$([MSBuild]::GetTargetFrameworkVersion('$(TargetFramework)',1)).cs
 #:include Models\GitProcessResult.cs
 #:include Models\GitFileHistory.cs
-#:property TargetFramework=net11.0
 #:property PublishAot=false
 #:property OutputType=Exe
 

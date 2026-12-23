@@ -1,8 +1,7 @@
 #!/usr/bin/env dotnet
-#:include GitRunner.cs
+#:include GitRunner.net$([MSBuild]::GetTargetFrameworkVersion('$(TargetFramework)',1)).cs
 #:include Models\GitProcessResult.cs
 #:include Models\GitCommitHistory.cs
-#:property TargetFramework=net11.0
 #:property PublishAot=false
 #:property OutputType=Exe
 
@@ -37,22 +36,23 @@ internal static class GitCommitHistoryCommand
     {
         var processResult = await GitRunner.RunAsync(
             workingDirectory,
-            ["log", "--name-status", "--date=iso-strict", "--pretty=%ad %H", "."]);
+            ["log", "--name-status", "--date=iso-strict", "--pretty=%ad %H %s", "."]);
         var commits = new List<GitCommitWithFiles>();
         GitCommitWithFiles? current = null;
 
         foreach (var line in processResult.StandardOutput
                      .Split(['\r', '\n'], StringSplitOptions.None))
         {
-            var parts = line.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length == 2 &&
+            var parts = line.Split(' ', 3, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length >= 2 &&
                 DateTimeOffset.TryParse(parts[0], CultureInfo.InvariantCulture,
                     DateTimeStyles.RoundtripKind, out var date))
             {
                 current = new GitCommitWithFiles
                 {
                     CommitDate = date,
-                    CommitHash = parts[1].Trim()
+                    CommitHash = parts[1],
+                    CommitTitle = parts.Length == 3 ? parts[2] : ""
                 };
                 commits.Add(current);
                 continue;

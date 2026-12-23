@@ -1,11 +1,11 @@
 #!/usr/bin/env dotnet
-#:include GitRunner.cs
+#:include GitRunner.net$([MSBuild]::GetTargetFrameworkVersion('$(TargetFramework)',1)).cs
 #:include Models\GitProcessResult.cs
 #:include Models\GitBusFactor.cs
-#:property TargetFramework=net11.0
 #:property PublishAot=false
 #:property OutputType=Exe
 
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -31,11 +31,19 @@ return result.ExitCode;
 
 internal static class GitBusFactorCommand
 {
-    public static async Task<GitBusFactor> RunAsync(string workingDirectory)
+    public static async Task<GitBusFactor> RunAsync(
+        string workingDirectory, DateTimeOffset? since = null, DateTimeOffset? until = null)
     {
-        var processResult = await GitRunner.RunAsync(
-            workingDirectory,
-            ["log", "--format=%aN", "--no-merges"]);
+        List<string> arguments = ["log", "--format=%aN", "--no-merges"];
+        if (since is not null)
+        {
+            arguments.Add($"--since-as-filter={since.Value.ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture)}");
+        }
+        if (until is not null)
+        {
+            arguments.Add($"--until={until.Value.ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture)}");
+        }
+        var processResult = await GitRunner.RunAsync(workingDirectory, arguments);
         var contributors = processResult.StandardOutput
             .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
             .Select(static line => line.Trim())
