@@ -128,7 +128,7 @@ var topCommitsByYear = commitHistory.Commits
                 .OrderByDescending(commit => commit.Files.Count)
                 .ThenByDescending(commit => commit.CommitDate)
                 .ThenBy(commit => commit.CommitHash, StringComparer.Ordinal)
-                .Take(5),
+                .Take(10),
             commit => $"{commit.CommitDate:yyyy-MM-dd} {commit.CommitHash[..Math.Min(8, commit.CommitHash.Length)]}",
             commit => commit.Files.Count,
             true)
