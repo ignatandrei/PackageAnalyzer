@@ -123,15 +123,23 @@ var topCommitsByYear = commitHistory.Commits
     .Select(group => new
     {
         Year = group.Key,
-        Commits = NamePerCountArray.FromData(
-            group
+        Commits = new
+        {
+            NamePerCounts = group
                 .OrderByDescending(commit => commit.Files.Count)
                 .ThenByDescending(commit => commit.CommitDate)
                 .ThenBy(commit => commit.CommitHash, StringComparer.Ordinal)
-                .Take(10),
-            commit => $"{commit.CommitDate:yyyy-MM-dd} {commit.CommitHash[..Math.Min(8, commit.CommitHash.Length)]}",
-            commit => commit.Files.Count,
-            true)
+                .Take(10)
+                .Select(commit => new
+                {
+                    Name = $"{commit.CommitDate:yyyy-MM-dd} {commit.CommitHash[..Math.Min(8, commit.CommitHash.Length)]}",
+                    Count = commit.Files.Count,
+                    commit.CommitHash,
+                    commit.CommitTitle
+                })
+                .ToArray(),
+            Descending = true
+        }
     })
     .ToArray();
 

@@ -94,7 +94,7 @@
     <h2>Top commits by files changed</h2>
     <label for="top-commits-count">Commits per year (1-10):</label>
     <input id="top-commits-count" type="number" min="1" max="10" step="1" value="5">
-    <p>Each chart shows the selected number of commits with the most changed files in each year.</p>
+    <p>Each chart shows the selected number of commits with the most changed files in each year. Hover over a bar or point to see the commit title and ID.</p>
     <div id="top-commits-empty" hidden>No commits found.</div>
     <div id="top-commits-charts">
       <div class="report-grid">
@@ -371,7 +371,14 @@
 
       const yearLabels = years.map(yearData => yearData.year);
       const ranks = Array.from({ length: count }, (_, index) => `Rank ${index + 1}`);
-      const tooltip = params => `${params.name}<br>Files changed: ${params.data.files}`;
+      const tooltip = params => {
+        const element = document.createElement("div");
+        element.style.whiteSpace = "pre-wrap";
+        element.style.overflowWrap = "anywhere";
+        element.style.maxWidth = "400px";
+        element.textContent = `${params.data.title || "(no title)"}\nCommit: ${params.data.commitId}\nDate: ${params.name.slice(0, 10)}\nFiles changed: ${params.data.files}`;
+        return element;
+      };
       const barElement = document.getElementById("top-commits-bar");
       barElement.style.height = `${Math.max(360, years.length * (count * 25 + 40))}px`;
       const bar = echarts.init(barElement);
@@ -386,7 +393,13 @@
           type: "bar",
           data: years.map(yearData => {
             const commit = yearData.commits[index];
-            return commit ? { name: commit.Name, value: commit.Count, files: commit.Count } : "-";
+            return commit ? {
+              name: commit.Name,
+              value: commit.Count,
+              files: commit.Count,
+              title: commit.CommitTitle,
+              commitId: commit.CommitHash
+            } : "-";
           })
         }))
       });
@@ -404,7 +417,9 @@
           data: commits.map(commit => ({
             name: commit.Name,
             value: [commit.Name.slice(0, 10), commit.Count],
-            files: commit.Count
+            files: commit.Count,
+            title: commit.CommitTitle,
+            commitId: commit.CommitHash
           }))
         }]
       });

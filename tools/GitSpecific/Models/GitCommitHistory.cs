@@ -9,6 +9,7 @@ sealed class GitCommitWithFiles
 {
     public DateTimeOffset CommitDate { get; init; }
     public string CommitHash { get; init; } = "";
+    public string CommitTitle { get; init; } = "";
     public List<GitFileChange> Files { get; init; } = [];
 }
 
