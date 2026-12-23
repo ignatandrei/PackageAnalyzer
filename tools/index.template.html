@@ -56,6 +56,7 @@
 
   <ul data-tabs>
     <li><a href="#summary" data-tabby-default>Summary</a></li>
+    <li><a href="#contributors">Contributors</a></li>
     <li><a href="#top-files-by-year">Top files by year</a></li>
     <li><a href="#top-commits-by-year">Top commits by year</a></li>
     <li><a href="#commit-velocity">Commit velocity</a></li>
@@ -76,6 +77,18 @@
       <h3>Bug hotspots</h3>
       <div id="bug-hotspots"></div>
     </div>
+  </section>
+
+  <section id="contributors">
+    <h2>Contributors by commits</h2>
+    <label for="contributors-count">Contributors per chart (1-10):</label>
+    <input id="contributors-count" type="number" min="1" max="10" step="1" value="5">
+    <p>Counts non-merge commits by author, using Git's mailmap. Years use the exporter's local time zone and commit date. Hover over a bar for the full name and count.</p>
+    <div class="report-grid">
+      <h3>All time</h3>
+      <div id="contributors-all-time"></div>
+    </div>
+    <div id="contributors-by-year"></div>
   </section>
 
   <section id="top-files-by-year">
@@ -159,6 +172,96 @@
     ];
     document.querySelector('a[href="#summary"]').addEventListener("tabby", () => {
       requestAnimationFrame(() => summaryTables.forEach(table => table.redraw(true)));
+    });
+
+    const contributorCharts = [];
+    let contributorChartsRendered = false;
+    const contributorsCount = document.getElementById("contributors-count");
+    function renderContributorChart(elementId, values, count) {
+      const element = document.getElementById(elementId);
+      element.replaceChildren();
+      const items = (values.NamePerCounts ?? []).slice(0, count);
+      if (items.length === 0) {
+        element.style.height = "";
+        element.textContent = "No contributors found.";
+        return;
+      }
+
+      element.style.height = `${Math.max(300, Math.min(700, items.length * 38 + 60))}px`;
+      const chart = echarts.init(element);
+      chart.setOption({
+        tooltip: {
+          trigger: "axis",
+          axisPointer: { type: "shadow" },
+          formatter: params => {
+            const content = document.createElement("div");
+            content.textContent = `${params[0].name}: ${params[0].value} commits`;
+            return content;
+          }
+        },
+        grid: { left: "3%", right: "12%", bottom: "3%", containLabel: true },
+        xAxis: { type: "value", name: "Commits", minInterval: 1 },
+        yAxis: {
+          type: "category",
+          data: items.map(item => item.Name),
+          inverse: true,
+          axisLabel: { width: 240, overflow: "truncate" }
+        },
+        series: [{
+          name: "Commits",
+          type: "bar",
+          data: items.map(item => item.Count),
+          label: { show: true, position: "right" }
+        }]
+      });
+      contributorCharts.push(chart);
+    }
+
+    function renderContributorCharts(count) {
+      contributorCharts.forEach(chart => chart.dispose());
+      contributorCharts.length = 0;
+      renderContributorChart("contributors-all-time", report.BusFactor, count);
+      const container = document.getElementById("contributors-by-year");
+      container.replaceChildren();
+      report.ContributorsByYear.forEach(yearData => {
+        const section = document.createElement("div");
+        section.className = "report-grid";
+        const heading = document.createElement("h3");
+        heading.textContent = String(yearData.Year);
+        const chartElement = document.createElement("div");
+        chartElement.id = `contributors-${yearData.Year}`;
+        section.append(heading, chartElement);
+        container.append(section);
+        renderContributorChart(chartElement.id, yearData.Contributors, count);
+      });
+      contributorChartsRendered = true;
+    }
+
+    function updateContributorsCount() {
+      const count = Number.isFinite(contributorsCount.valueAsNumber)
+        ? Math.min(10, Math.max(1, Math.trunc(contributorsCount.valueAsNumber)))
+        : 5;
+      contributorsCount.value = count;
+      if (contributorChartsRendered) {
+        renderContributorCharts(count);
+      }
+    }
+
+    contributorsCount.addEventListener("input", () => {
+      if (Number.isFinite(contributorsCount.valueAsNumber)) {
+        updateContributorsCount();
+      }
+    });
+    contributorsCount.addEventListener("change", updateContributorsCount);
+
+    document.querySelector('a[href="#contributors"]').addEventListener("tabby", () => {
+      requestAnimationFrame(() => {
+        if (contributorChartsRendered) {
+          contributorCharts.forEach(chart => chart.resize());
+          return;
+        }
+        renderContributorCharts(Number(contributorsCount.value));
+      });
     });
 
     let firefightingChart;
@@ -474,6 +577,9 @@
     window.addEventListener("resize", () => {
       if (firefightingTab.getAttribute("aria-selected") === "true") {
         firefightingChart?.resize();
+      }
+      if (document.querySelector('a[href="#contributors"]').getAttribute("aria-selected") === "true") {
+        contributorCharts.forEach(chart => chart.resize());
       }
       yearlyFileCharts.forEach(chart => chart.resize());
       yearlyCommitCharts.forEach(chart => chart.resize());

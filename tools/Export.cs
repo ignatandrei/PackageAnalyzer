@@ -52,6 +52,17 @@ var churn = await GitChurnHotspotsCommand.RunAsync(folder);
 await SaveAsync("git-churn-hotspots.json", churn, GitChurnHotspotsJsonContext.Default.GitChurnHotspots, churn.ExitCode);
 var busFactor = await GitBusFactorCommand.RunAsync(folder);
 await SaveAsync("git-bus-factor.json", busFactor, GitBusFactorJsonContext.Default.GitBusFactor, busFactor.ExitCode);
+var currentYear = DateTime.Now.Year;
+var contributorsByYear = new List<(int Year, GitBusFactor Result)>();
+foreach (var year in Enumerable.Range(currentYear - 2, 3).Reverse())
+{
+    var start = new DateTimeOffset(new DateTime(year, 1, 1, 0, 0, 0, DateTimeKind.Local));
+    var end = new DateTimeOffset(new DateTime(year + 1, 1, 1, 0, 0, 0, DateTimeKind.Local)).AddSeconds(-1);
+    var contributors = await GitBusFactorCommand.RunAsync(folder, start, end);
+    await SaveAsync($"git-contributors-{year}.json", contributors,
+        GitBusFactorJsonContext.Default.GitBusFactor, contributors.ExitCode);
+    contributorsByYear.Add((year, contributors));
+}
 var bugs = await GitBugHotspotsCommand.RunAsync(folder);
 await SaveAsync("git-bug-hotspots.json", bugs, GitBugHotspotsJsonContext.Default.GitBugHotspots, bugs.ExitCode);
 var velocity = await GitCommitVelocityCommand.RunAsync(folder);
@@ -95,7 +106,6 @@ else
         true);
 }
 
-var currentYear = DateTime.Now.Year;
 var topFilesByYear = Enumerable.Range(0, 3)
     .Select(yearOffset =>
     {
@@ -153,6 +163,13 @@ var reportData = new
     TopCommitsByYear = topCommitsByYear,
     ChurnHotspots = churnHotspots,
     BusFactor = busFactorCounts,
+    ContributorsByYear = contributorsByYear.Select(item => new
+    {
+        item.Year,
+        Contributors = NamePerCountArray.FromData(
+            item.Result.Contributors, contributor => contributor.ContributorName,
+            contributor => (long)contributor.CommitCount, true)
+    }).ToArray(),
     BugHotspots = bugHotspots,
     FirefightingByYear = firefightingByYear,
     CommitVelocity = commitVelocity
