@@ -401,3 +401,5 @@ FodyWeavers.xsd
 documentation1
 # Playwright CLI output (may contain credentials)
 .playwright-cli/
+tools/output/*.json
+tools/output/index.html
