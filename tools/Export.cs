@@ -252,17 +252,32 @@ var indexHtml = indexTemplate.Replace(
     JsonSerializer.Serialize(reportData),
     StringComparison.Ordinal);
 Console.WriteLine("Inserted report data into the HTML template.");
-await File.WriteAllTextAsync(
-    Path.Combine(output, "index.html"),
-    indexHtml,
-    new UTF8Encoding(false));
-Console.WriteLine("Wrote index.html.");
-
-var tabulatorCssSource = Path.GetFullPath(Path.Combine(
-    toolsDirectory, "..", "src", "NetPackageAnalyzer", "NPA.Resources", "tabulator.min.css"));
+var tabulatorCssSource = Path.Combine(output, "tabulator.min.css");
 Console.WriteLine($"Using Tabulator CSS source: {tabulatorCssSource}");
-File.Copy(tabulatorCssSource, Path.Combine(output, "tabulator.min.css"), true);
-Console.WriteLine("Copied tabulator.min.css to the output folder.");
+var tabulatorCss = await File.ReadAllTextAsync(tabulatorCssSource);
+indexHtml = ReplaceRequired(
+    indexHtml,
+    "<link rel=\"stylesheet\" href=\"tabulator.min.css\">",
+    $"<style>\n{tabulatorCss}\n</style>");
+Console.WriteLine("Embedded tabulator.min.css in the HTML report.");
+
+foreach (var (fileName, scriptTag) in new[]
+{
+    ("tabulator.min-6.7.1.js", "<script src=\"tabulator.min-6.7.1.js\"></script>"),
+    ("tabby.polyfills.min-12.0.3.js", "<script src=\"tabby.polyfills.min-12.0.3.js\"></script>"),
+    ("echarts.min-6.1.0.js", "<script src=\"echarts.min-6.1.0.js\"></script>")
+})
+{
+    var scriptPath = Path.Combine(output, fileName);
+    Console.WriteLine($"Reading JavaScript for inline report: {scriptPath}");
+    var script = await File.ReadAllTextAsync(scriptPath);
+    script = script.Replace("</script", "<\\/script", StringComparison.OrdinalIgnoreCase);
+    indexHtml = ReplaceRequired(indexHtml, scriptTag, $"<script>\n{script}\n</script>");
+    Console.WriteLine($"Embedded {fileName} in the HTML report.");
+}
+
+await File.WriteAllTextAsync(Path.Combine(output, "index.html"), indexHtml, new UTF8Encoding(false));
+Console.WriteLine("Wrote self-contained index.html.");
 
 Console.WriteLine($"Results written to {output}");
 return failures == 0 ? 0 : 1;
@@ -282,6 +297,16 @@ async Task SaveAsync<T>(string name, T value, JsonTypeInfo<T> typeInfo, int exit
 }
 
 static string SourcePath([CallerFilePath] string path = "") => path;
+
+static string ReplaceRequired(string content, string value, string replacement)
+{
+    if (!content.Contains(value, StringComparison.Ordinal))
+    {
+        throw new InvalidOperationException($"The HTML template is missing expected content: {value}");
+    }
+
+    return content.Replace(value, replacement, StringComparison.Ordinal);
+}
 
 static string FilePathForFrequency(GitFileChange file)
 {
