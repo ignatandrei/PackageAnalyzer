@@ -49,6 +49,23 @@
     .report-grid {
       margin: 1.5rem 0 2rem;
     }
+
+    .exclusion-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 0.25rem 0.75rem;
+      max-height: 16rem;
+      overflow-y: auto;
+      padding: 0.5rem;
+      border: 1px solid #ccc;
+    }
+
+    .exclusion-list label {
+      display: flex;
+      align-items: baseline;
+      gap: 0.4rem;
+      overflow-wrap: anywhere;
+    }
   </style>
 </head>
 <body>
@@ -83,6 +100,11 @@
     <h2>Contributors by commits</h2>
     <label for="contributors-count">Contributors per chart (1-10):</label>
     <input id="contributors-count" type="number" min="1" max="10" step="1" value="5">
+    <details>
+      <summary>Contributors to exclude</summary>
+      <p>Select contributors to exclude them from all contributor charts.</p>
+      <div id="contributor-exclusion-list" class="exclusion-list"></div>
+    </details>
     <p>Counts non-merge commits by author, using Git's mailmap. Years use the exporter's local time zone and commit date. Hover over a bar for the full name and count.</p>
     <div class="report-grid">
       <h3>All time</h3>
@@ -95,6 +117,11 @@
     <h2>Top files by commits</h2>
     <label for="top-files-count">Files per year (1-10):</label>
     <input id="top-files-count" type="number" min="1" max="10" step="1" value="5">
+    <details>
+      <summary>Files to exclude</summary>
+      <p>Select files to exclude them from all top-files charts.</p>
+      <div id="top-files-exclusion-list" class="exclusion-list"></div>
+    </details>
     <div class="report-grid">
       <h3>Top files across years</h3>
       <p>Only each year's selected number of top files are included. A missing bar means the file was not ranked, not that it had no commits. Hover for the full file name and yearly counts.</p>
@@ -107,6 +134,11 @@
     <h2>Top commits by files changed</h2>
     <label for="top-commits-count">Commits per year (1-10):</label>
     <input id="top-commits-count" type="number" min="1" max="10" step="1" value="5">
+    <details>
+      <summary>Years to exclude</summary>
+      <p>Select years to exclude them from both commit charts.</p>
+      <div id="top-commits-year-exclusion-list" class="exclusion-list"></div>
+    </details>
     <p>Each chart shows the selected number of commits with the most changed files in each year. Hover over a bar or point to see the commit title and ID.</p>
     <div id="top-commits-empty" hidden>No commits found.</div>
     <div id="top-commits-charts">
@@ -182,10 +214,30 @@
     const contributorCharts = [];
     let contributorChartsRendered = false;
     const contributorsCount = document.getElementById("contributors-count");
-    function renderContributorChart(elementId, values, count) {
+    const contributorExclusionList = document.getElementById("contributor-exclusion-list");
+    const contributorNames = new Set((report.BusFactor.NamePerCounts ?? []).map(item => item.Name));
+    report.ContributorsByYear.forEach(yearData => {
+      (yearData.Contributors.NamePerCounts ?? []).forEach(item => contributorNames.add(item.Name));
+    });
+    [...contributorNames]
+      .sort((left, right) => left.localeCompare(right))
+      .forEach((name, index) => {
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.id = `exclude-contributor-${index}`;
+        checkbox.value = name;
+        const label = document.createElement("label");
+        label.htmlFor = checkbox.id;
+        label.append(checkbox, document.createTextNode(name));
+        contributorExclusionList.append(label);
+      });
+
+    function renderContributorChart(elementId, values, count, excludedContributors) {
       const element = document.getElementById(elementId);
       element.replaceChildren();
-      const items = (values.NamePerCounts ?? []).slice(0, count);
+      const items = (values.NamePerCounts ?? [])
+        .filter(item => !excludedContributors.has(item.Name))
+        .slice(0, count);
       if (items.length === 0) {
         element.style.height = "";
         element.textContent = "No contributors found.";
@@ -225,7 +277,9 @@
     function renderContributorCharts(count) {
       contributorCharts.forEach(chart => chart.dispose());
       contributorCharts.length = 0;
-      renderContributorChart("contributors-all-time", report.BusFactor, count);
+      const excludedContributors = new Set(
+        [...contributorExclusionList.querySelectorAll("input:checked")].map(input => input.value));
+      renderContributorChart("contributors-all-time", report.BusFactor, count, excludedContributors);
       const container = document.getElementById("contributors-by-year");
       container.replaceChildren();
       report.ContributorsByYear.forEach(yearData => {
@@ -237,7 +291,7 @@
         chartElement.id = `contributors-${yearData.Year}`;
         section.append(heading, chartElement);
         container.append(section);
-        renderContributorChart(chartElement.id, yearData.Contributors, count);
+        renderContributorChart(chartElement.id, yearData.Contributors, count, excludedContributors);
       });
       contributorChartsRendered = true;
     }
@@ -258,6 +312,11 @@
       }
     });
     contributorsCount.addEventListener("change", updateContributorsCount);
+    contributorExclusionList.addEventListener("change", () => {
+      if (contributorChartsRendered) {
+        renderContributorCharts(Number(contributorsCount.value));
+      }
+    });
 
     document.querySelector('a[href="#contributors"]').addEventListener("tabby", () => {
       requestAnimationFrame(() => {
@@ -376,6 +435,23 @@
     const yearlyFileCharts = [];
     let yearlyChartsRendered = false;
     const topFilesCount = document.getElementById("top-files-count");
+    const topFilesExclusionList = document.getElementById("top-files-exclusion-list");
+    const topFileNames = new Set();
+    report.TopFilesByYear.forEach(yearData => {
+      (yearData.Files.NamePerCounts ?? []).forEach(file => topFileNames.add(file.Name));
+    });
+    [...topFileNames]
+      .sort((left, right) => left.localeCompare(right))
+      .forEach((fileName, index) => {
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.id = `exclude-top-file-${index}`;
+        checkbox.value = fileName;
+        const label = document.createElement("label");
+        label.htmlFor = checkbox.id;
+        label.append(checkbox, document.createTextNode(fileName));
+        topFilesExclusionList.append(label);
+      });
 
     function renderYearlyFileCharts(count) {
       yearlyFileCharts.forEach(chart => chart.dispose());
@@ -384,9 +460,14 @@
       comparisonElement.replaceChildren();
       const container = document.getElementById("top-files-by-year-charts");
       container.replaceChildren();
+      const excludedFiles = new Set(
+        [...topFilesExclusionList.querySelectorAll("input:checked")].map(input => input.value));
       const years = report.TopFilesByYear.map(yearData => ({
         year: String(yearData.Year),
-        files: new Map((yearData.Files.NamePerCounts ?? []).slice(0, count).map(file => [file.Name, file.Count]))
+        files: new Map((yearData.Files.NamePerCounts ?? [])
+          .filter(file => !excludedFiles.has(file.Name))
+          .slice(0, count)
+          .map(file => [file.Name, file.Count]))
       }));
       const fileNames = [...new Set(years.flatMap(year => [...year.files.keys()]))].sort();
       if (fileNames.length === 0) {
@@ -432,7 +513,9 @@
         const heading = document.createElement("h3");
         heading.textContent = `Top ${count} files in ${yearData.Year}`;
         const chartElement = document.createElement("div");
-        const files = (yearData.Files.NamePerCounts ?? []).slice(0, count);
+        const files = (yearData.Files.NamePerCounts ?? [])
+          .filter(file => !excludedFiles.has(file.Name))
+          .slice(0, count);
         section.append(heading, chartElement);
         container.append(section);
         if (files.length === 0) {
@@ -480,6 +563,11 @@
       }
     });
     topFilesCount.addEventListener("change", updateTopFilesCount);
+    topFilesExclusionList.addEventListener("change", () => {
+      if (yearlyChartsRendered) {
+        renderYearlyFileCharts(Number(topFilesCount.value));
+      }
+    });
 
     document.querySelector('a[href="#top-files-by-year"]').addEventListener("tabby", () => {
       requestAnimationFrame(() => {
@@ -494,14 +582,29 @@
     const yearlyCommitCharts = [];
     let yearlyCommitChartsRendered = false;
     const topCommitsCount = document.getElementById("top-commits-count");
+    const topCommitsYearExclusionList = document.getElementById("top-commits-year-exclusion-list");
+    report.TopCommitsByYear.forEach(yearData => {
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.id = `exclude-commit-year-${yearData.Year}`;
+      checkbox.value = String(yearData.Year);
+      const label = document.createElement("label");
+      label.htmlFor = checkbox.id;
+      label.append(checkbox, document.createTextNode(String(yearData.Year)));
+      topCommitsYearExclusionList.append(label);
+    });
 
     function renderYearlyCommitCharts(count) {
       yearlyCommitCharts.forEach(chart => chart.dispose());
       yearlyCommitCharts.length = 0;
-      const years = report.TopCommitsByYear.map(yearData => ({
-        year: String(yearData.Year),
-        commits: (yearData.Commits.NamePerCounts ?? []).slice(0, count)
-      }));
+      const excludedYears = new Set(
+        [...topCommitsYearExclusionList.querySelectorAll("input:checked")].map(input => Number(input.value)));
+      const years = report.TopCommitsByYear
+        .filter(yearData => !excludedYears.has(yearData.Year))
+        .map(yearData => ({
+          year: String(yearData.Year),
+          commits: (yearData.Commits.NamePerCounts ?? []).slice(0, count)
+        }));
       const commits = years.flatMap(yearData => yearData.commits);
       document.getElementById("top-commits-empty").hidden = commits.length > 0;
       document.getElementById("top-commits-charts").hidden = commits.length === 0;
@@ -583,6 +686,11 @@
       }
     });
     topCommitsCount.addEventListener("change", updateTopCommitsCount);
+    topCommitsYearExclusionList.addEventListener("change", () => {
+      if (yearlyCommitChartsRendered) {
+        renderYearlyCommitCharts(Number(topCommitsCount.value));
+      }
+    });
 
     document.querySelector('a[href="#top-commits-by-year"]').addEventListener("tabby", () => {
       requestAnimationFrame(() => {
