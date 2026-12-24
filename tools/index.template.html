@@ -125,6 +125,11 @@
     <h2>Commit velocity</h2>
     <div id="commit-velocity-chart" style="height: 360px;"></div>
     <div id="commit-velocity-table"></div>
+    <div class="report-grid">
+      <h3>Distinct files touched by year</h3>
+      <div id="distinct-files-by-year-chart" style="height: 360px;"></div>
+      <div id="distinct-files-by-year-table"></div>
+    </div>
   </section>
 
   <section id="firefighting">
@@ -300,6 +305,8 @@
 
     let commitVelocityTable;
     let commitVelocityChart;
+    let distinctFilesByYearTable;
+    let distinctFilesByYearChart;
     document.querySelector('a[href="#commit-velocity"]').addEventListener("tabby", () => {
       requestAnimationFrame(() => {
         if (commitVelocityTable) {
@@ -329,6 +336,37 @@
               name: "Commits",
               type: "bar",
               data: velocityItems.map(item => item.Count)
+            }]
+          });
+        }
+
+        const distinctFileItems = report.DistinctFilesByYear?.NamePerCounts ?? [];
+        if (distinctFilesByYearTable) {
+          distinctFilesByYearTable.redraw(true);
+        } else {
+          distinctFilesByYearTable = createTable(
+            "distinct-files-by-year-table",
+            report.DistinctFilesByYear,
+            true);
+        }
+
+        if (distinctFilesByYearChart) {
+          distinctFilesByYearChart.resize();
+        } else {
+          distinctFilesByYearChart = echarts.init(document.getElementById("distinct-files-by-year-chart"));
+          distinctFilesByYearChart.setOption({
+            tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+            grid: { left: "3%", right: "4%", bottom: "3%", containLabel: true },
+            xAxis: { type: "value", name: "Distinct files", minInterval: 1 },
+            yAxis: {
+              type: "category",
+              data: distinctFileItems.map(item => item.Name),
+              inverse: true
+            },
+            series: [{
+              name: "Distinct files",
+              type: "bar",
+              data: distinctFileItems.map(item => item.Count)
             }]
           });
         }
